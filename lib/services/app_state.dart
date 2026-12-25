@@ -1,3 +1,4 @@
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,8 +46,13 @@ class AppState extends ChangeNotifier {
   List<SevaPost> posts = [];
   List<SevaReel> reels = [];
   List<HelperProfile> helpers = [];
+  List<SevaLocationSpot> sevaLocations = [];
   List<ChatThread> threads = [];
   List<CertificateItem> certificates = [];
+
+  double? userLat;
+  double? userLng;
+  String? userLiveGpsLabel;
 
   bool get loaded => _loaded;
   int get totalUnread => threads
@@ -89,6 +95,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setUserLiveLocation(double lat, double lng, String label) {
+    userLat = lat;
+    userLng = lng;
+    userLiveGpsLabel = label;
+    notifyListeners();
+  }
+
+  double distanceKmTo(double lat, double lng, {double fallbackKm = 2.0}) {
+    if (userLat == null || userLng == null) return fallbackKm;
+    final meters = Geolocator.distanceBetween(userLat!, userLng!, lat, lng);
+    return meters / 1000.0;
+  }
+
+  String distanceTextTo(double lat, double lng, String fallbackText) {
+    if (userLat == null || userLng == null) return fallbackText;
+    final km = distanceKmTo(lat, lng);
+    if (km < 1) return '${(km * 1000).round()} m';
+    if (km < 100) return '${km.toStringAsFixed(1)} km';
+    return '${km.round()} km';
+  }
+
   void _seedInitialData() {
     helpers = const [
       HelperProfile(
@@ -103,6 +130,8 @@ class AppState extends ChangeNotifier {
         specialty: 'Tree Planting & Nursery',
         online: true,
         avatarAsset: 'assets/images/seva_tree.jpg',
+        lat: 26.9056,
+        lng: 75.8050,
       ),
       HelperProfile(
         id: 'h2',
@@ -116,6 +145,8 @@ class AppState extends ChangeNotifier {
         specialty: 'Food & Essential Aid',
         online: true,
         avatarAsset: 'assets/images/seva_food.jpg',
+        lat: 22.7533,
+        lng: 75.8937,
       ),
       HelperProfile(
         id: 'h3',
@@ -129,6 +160,8 @@ class AppState extends ChangeNotifier {
         specialty: 'Animal Care & Fodder',
         online: true,
         avatarAsset: 'assets/images/seva_animal.jpg',
+        lat: 23.0365,
+        lng: 72.5611,
       ),
       HelperProfile(
         id: 'h4',
@@ -142,6 +175,119 @@ class AppState extends ChangeNotifier {
         specialty: 'Cleanliness & Parks',
         online: false,
         avatarAsset: 'assets/images/seva_clean.jpg',
+        lat: 18.5074,
+        lng: 73.8077,
+      ),
+      HelperProfile(
+        id: 'h5',
+        name: 'Ananya & Youth Seva',
+        handle: '@ananya_delhi_seva',
+        city: 'New Delhi',
+        area: 'Lodhi Garden & Connaught Place',
+        rating: 4.9,
+        completedSeva: 164,
+        distanceKm: '2.7 km',
+        specialty: 'Food Drives & Plantation',
+        online: true,
+        avatarAsset: 'assets/images/seva_food.jpg',
+        lat: 28.5931,
+        lng: 77.2197,
+      ),
+      HelperProfile(
+        id: 'h6',
+        name: 'Vikram Deshmukh',
+        handle: '@vikram_green_mum',
+        city: 'Mumbai',
+        area: 'Bandra & Dadar Beach',
+        rating: 4.8,
+        completedSeva: 103,
+        distanceKm: '3.4 km',
+        specialty: 'Beach Cleanup & Animal Feed',
+        online: true,
+        avatarAsset: 'assets/images/seva_clean.jpg',
+        lat: 19.0596,
+        lng: 72.8295,
+      ),
+    ];
+
+    sevaLocations = const [
+      SevaLocationSpot(
+        id: 'loc1',
+        name: 'Central Park, Jaipur',
+        city: 'Jaipur',
+        area: 'Rambagh Circle',
+        category: SevaCategory.tree,
+        lat: 26.9056,
+        lng: 75.8050,
+        bestForHi: 'जन्मदिन / सालगिरह पौधरोपण के लिए सबसे लोकप्रिय पार्क',
+        bestForEn: 'Top park spot for Birthday & Anniversary tree planting',
+        imageAsset: 'assets/images/seva_tree.jpg',
+        nearestHelperId: 'h1',
+      ),
+      SevaLocationSpot(
+        id: 'loc2',
+        name: 'Vijay Nagar Community Kitchen',
+        city: 'Indore',
+        area: 'Scheme 54, Vijay Nagar',
+        category: SevaCategory.food,
+        lat: 22.7533,
+        lng: 75.8937,
+        bestForHi: 'पुण्यतिथि व गरीब भोजन वितरण के लिए स्वच्छ केंद्र',
+        bestForEn: 'Clean hub for Punyatithi & dignified meal sharing',
+        imageAsset: 'assets/images/seva_food.jpg',
+        nearestHelperId: 'h2',
+      ),
+      SevaLocationSpot(
+        id: 'loc3',
+        name: 'Navrangpura Gaushala Marg',
+        city: 'Ahmedabad',
+        area: 'Navrangpura',
+        category: SevaCategory.animal,
+        lat: 23.0365,
+        lng: 72.5611,
+        bestForHi: 'गौ माता को हरा चारा व पशु-पक्षियों के लिए जल सेवा',
+        bestForEn: 'Cow fodder & clean water feeding spot for strays',
+        imageAsset: 'assets/images/seva_animal.jpg',
+        nearestHelperId: 'h3',
+      ),
+      SevaLocationSpot(
+        id: 'loc4',
+        name: 'Kothrud Public Garden',
+        city: 'Pune',
+        area: 'Kothrud, Pune',
+        category: SevaCategory.clean,
+        lat: 18.5074,
+        lng: 73.8077,
+        bestForHi: 'पार्क सफाई अभियान और पौधों की देखभाल',
+        bestForEn: 'Public garden cleanliness drives & green care',
+        imageAsset: 'assets/images/seva_clean.jpg',
+        nearestHelperId: 'h4',
+      ),
+      SevaLocationSpot(
+        id: 'loc5',
+        name: 'Lodhi Garden Green Zone',
+        city: 'New Delhi',
+        area: 'Lodhi Road, Delhi',
+        category: SevaCategory.tree,
+        lat: 28.5931,
+        lng: 77.2197,
+        bestForHi: 'पेड़-पौधे व भोजन वितरण — दिल्ली एनसीआर में सक्रिय',
+        bestForEn: 'Active Delhi NCR hub for plantation & food seva',
+        imageAsset: 'assets/images/seva_tree.jpg',
+        nearestHelperId: 'h5',
+      ),
+      SevaLocationSpot(
+        id: 'loc6',
+        name: 'Dadar Chowpatty & Park',
+        city: 'Mumbai',
+        area: 'Dadar West',
+        category: SevaCategory.clean,
+        lat: 19.0178,
+        lng: 72.8180,
+        bestForHi: 'सफाई सेवा व डॉग/पशु भोजन के लिए प्रमुख स्थान',
+        bestForEn: 'Popular Mumbai beach cleanup & animal feeding spot',
+        imageAsset: 'assets/images/seva_clean.jpg',
+        nearestHelperId: 'h6',
       ),
     ];
 

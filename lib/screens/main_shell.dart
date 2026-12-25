@@ -7,6 +7,7 @@ import 'create_seva_screen.dart';
 import 'home_feed_screen.dart';
 import 'profile_screen.dart';
 import 'reels_screen.dart';
+import 'search_explore_screen.dart';
 
 class MainShell extends StatefulWidget {
   final AppState state;
@@ -19,6 +20,20 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
   String? _presetOccasion;
+  String? _presetLocation;
+  String? _presetHelperId;
+
+  void _openInbox() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatInboxScreen(
+          state: widget.state,
+          onOpenThread: _openThread,
+        ),
+      ),
+    );
+  }
 
   void _openThread(String threadId) {
     Navigator.push(
@@ -32,9 +47,15 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  void _jumpToBook(String? occasion) {
+  void _jumpToBook({
+    String? occasion,
+    String? location,
+    String? helperId,
+  }) {
     setState(() {
       _presetOccasion = occasion;
+      _presetLocation = location;
+      _presetHelperId = helperId;
       _index = 2;
     });
   }
@@ -42,31 +63,36 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
-    final unread = s.totalUnread;
 
     final pages = [
       HomeFeedScreen(
         state: s,
-        onOpenChats: () => setState(() => _index = 3),
+        onOpenChats: _openInbox,
         onOpenCreate: () => setState(() => _index = 2),
-        onBookSeva: _jumpToBook,
+        onBookSeva: (occ) => _jumpToBook(occasion: occ),
       ),
-      ReelsScreen(
+      SearchExploreScreen(
         state: s,
-        onBookSeva: _jumpToBook,
+        onOpenChats: _openInbox,
+        onOpenReels: () => setState(() => _index = 3),
+        onBookWithPreset: ({occasion, location, helperId}) => _jumpToBook(
+          occasion: occasion,
+          location: location,
+          helperId: helperId,
+        ),
+        onOpenThread: (thread) => _openThread(thread.id),
       ),
       CreateSevaScreen(
         state: s,
         initialOccasion: _presetOccasion,
-        onOrderCreated: (thread) {
-          setState(() => _index = 3);
-          _openThread(thread.id);
-        },
+        initialLocation: _presetLocation,
+        initialHelperId: _presetHelperId,
+        onOrderCreated: (thread) => _openThread(thread.id),
         onPostPublished: () => setState(() => _index = 0),
       ),
-      ChatInboxScreen(
+      ReelsScreen(
         state: s,
-        onOpenThread: _openThread,
+        onBookSeva: (occ) => _jumpToBook(occasion: occ),
       ),
       ProfileScreen(state: s),
     ];
@@ -79,56 +105,31 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _index,
         onTap: (i) => setState(() => _index = i),
-        backgroundColor: _index == 1 ? Colors.black : null,
-        selectedItemColor: _index == 1 ? Colors.white : AppTheme.emerald,
-        unselectedItemColor: _index == 1 ? Colors.white60 : Colors.grey.shade600,
-        items: [
-          const BottomNavigationBarItem(
+        backgroundColor: _index == 3 ? Colors.black : null,
+        selectedItemColor: _index == 3 ? Colors.white : AppTheme.emerald,
+        unselectedItemColor: _index == 3 ? Colors.white60 : Colors.grey.shade600,
+        items: const [
+          BottomNavigationBarItem(
             icon: Icon(Icons.home_outlined, size: 27),
             activeIcon: Icon(Icons.home_rounded, size: 27),
             label: 'Home',
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.movie_outlined, size: 26),
-            activeIcon: Icon(Icons.movie_rounded, size: 26),
-            label: 'Reels',
+          BottomNavigationBarItem(
+            icon: Icon(Icons.search_rounded, size: 27),
+            activeIcon: Icon(Icons.search_rounded, size: 28),
+            label: 'Explore',
           ),
-          const BottomNavigationBarItem(
+          BottomNavigationBarItem(
             icon: Icon(Icons.add_box_outlined, size: 28),
             activeIcon: Icon(Icons.add_box_rounded, size: 28),
             label: 'Create',
           ),
           BottomNavigationBarItem(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.chat_bubble_outline_rounded, size: 25),
-                if (unread > 0)
-                  Positioned(
-                    right: -5,
-                    top: -4,
-                    child: Container(
-                      padding: const EdgeInsets.all(3.5),
-                      decoration: const BoxDecoration(
-                        color: AppTheme.coral,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$unread',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            activeIcon: const Icon(Icons.chat_bubble_rounded, size: 25),
-            label: 'Chats',
+            icon: Icon(Icons.movie_outlined, size: 26),
+            activeIcon: Icon(Icons.movie_rounded, size: 26),
+            label: 'Reels',
           ),
-          const BottomNavigationBarItem(
+          BottomNavigationBarItem(
             icon: Icon(Icons.person_outline_rounded, size: 27),
             activeIcon: Icon(Icons.person_rounded, size: 27),
             label: 'Profile',

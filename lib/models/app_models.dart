@@ -191,6 +191,8 @@ class HelperProfile {
   final String specialty;
   final bool online;
   final String avatarAsset;
+  final double lat;
+  final double lng;
 
   const HelperProfile({
     required this.id,
@@ -204,7 +206,41 @@ class HelperProfile {
     required this.specialty,
     required this.online,
     required this.avatarAsset,
+    this.lat = 26.9124,
+    this.lng = 75.7873,
   });
+}
+
+class SevaLocationSpot {
+  final String id;
+  final String name;
+  final String city;
+  final String area;
+  final SevaCategory category;
+  final double lat;
+  final double lng;
+  final String bestForHi;
+  final String bestForEn;
+  final String imageAsset;
+  final String nearestHelperId;
+  final bool verifiedSpot;
+
+  const SevaLocationSpot({
+    required this.id,
+    required this.name,
+    required this.city,
+    required this.area,
+    required this.category,
+    required this.lat,
+    required this.lng,
+    required this.bestForHi,
+    required this.bestForEn,
+    required this.imageAsset,
+    required this.nearestHelperId,
+    this.verifiedSpot = true,
+  });
+
+  String bestFor(AppLang lang) => lang == AppLang.hi ? bestForHi : bestForEn;
 }
 
 class ChatMessage {

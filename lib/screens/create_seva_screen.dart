@@ -11,6 +11,8 @@ import '../theme/app_theme.dart';
 class CreateSevaScreen extends StatefulWidget {
   final AppState state;
   final String? initialOccasion;
+  final String? initialLocation;
+  final String? initialHelperId;
   final void Function(ChatThread thread) onOrderCreated;
   final VoidCallback onPostPublished;
 
@@ -18,6 +20,8 @@ class CreateSevaScreen extends StatefulWidget {
     super.key,
     required this.state,
     this.initialOccasion,
+    this.initialLocation,
+    this.initialHelperId,
     required this.onOrderCreated,
     required this.onPostPublished,
   });
@@ -57,7 +61,10 @@ class _CreateSevaScreenState extends State<CreateSevaScreen>
     _tabCtrl = TabController(length: 2, vsync: this);
     _occasion = widget.initialOccasion ??
         '${kOccasions.first.emoji} ${kOccasions.first.label(widget.state.lang)}';
-    _selectedHelperId = widget.state.helpers.first.id;
+    _selectedHelperId = widget.initialHelperId ?? widget.state.helpers.first.id;
+    if (widget.initialLocation != null && widget.initialLocation!.isNotEmpty) {
+      _locCtrl.text = widget.initialLocation!;
+    }
   }
 
   @override
@@ -66,6 +73,14 @@ class _CreateSevaScreenState extends State<CreateSevaScreen>
     if (widget.initialOccasion != null &&
         widget.initialOccasion != oldWidget.initialOccasion) {
       setState(() => _occasion = widget.initialOccasion!);
+    }
+    if (widget.initialLocation != null &&
+        widget.initialLocation != oldWidget.initialLocation) {
+      setState(() => _locCtrl.text = widget.initialLocation!);
+    }
+    if (widget.initialHelperId != null &&
+        widget.initialHelperId != oldWidget.initialHelperId) {
+      setState(() => _selectedHelperId = widget.initialHelperId);
     }
   }
 
