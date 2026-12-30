@@ -1,9 +1,12 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_models.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/owner_lock_dialog.dart';
 import '../widgets/shubh_widgets.dart';
+import 'owner_panel_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AppState state;
@@ -29,137 +32,126 @@ class _ProfileScreenState extends State<ProfileScreen>
     super.dispose();
   }
 
-  void _showEditProfileDialog() {
+  Future<void> _showEditProfileDialog() async {
     final s = widget.state;
+
+    // HARD SECURITY RULE: Owner name / bio / photo changes require Biometric or PIN unlock.
+    bool ownerUnlocked = false;
+    if (s.isOwner) {
+      ownerUnlocked = await showOwnerUnlockFlow(
+        context,
+        s,
+        actionLabelHi: 'Owner प्रोफ़ाइल बदलने के लिए अनलॉक करें',
+        actionLabelEn: 'Unlock to edit Owner profile',
+      );
+      if (!ownerUnlocked || !mounted) return;
+    }
+
     final nameCtrl = TextEditingController(text: s.userName);
     final handleCtrl = TextEditingController(text: s.userHandle);
     final cityCtrl = TextEditingController(text: s.userCity);
     final bioCtrl = TextEditingController(text: s.userBio);
+    String? pickedAvatar = s.userAvatarPath;
 
-    showDialog(
+    if (!mounted) return;
+    await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.tr('प्रोफ़ाइल संपादित करें', 'Edit Profile')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration:
-                    InputDecoration(labelText: s.tr('नाम', 'Full Name')),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: handleCtrl,
-                decoration:
-                    InputDecoration(labelText: s.tr('यूज़रनेम', 'Handle')),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: cityCtrl,
-                decoration:
-                    InputDecoration(labelText: s.tr('शहर', 'City')),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: bioCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Bio'),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(s.tr('प्रोफ़ाइल संपादित करें', 'Edit Profile')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picker = ImagePicker();
+                    final xfile = await picker.pickImage(
+                      source: ImageSource.gallery,
+                      imageQuality: 80,
+                      maxWidth: 600,
+                    );
+                    if (xfile != null) {
+                      setDialogState(() => pickedAvatar = xfile.path);
+                    }
+                  },
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: Text(
+                    s.tr('प्रोफ़ाइल फ़ोटो बदलें', 'Change Profile Photo'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration:
+                      InputDecoration(labelText: s.tr('नाम', 'Full Name')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: handleCtrl,
+                  decoration:
+                      InputDecoration(labelText: s.tr('यूज़रनेम', 'Handle')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: cityCtrl,
+                  decoration:
+                      InputDecoration(labelText: s.tr('शहर', 'City')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: bioCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Bio'),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.tr('रद्द करें', 'Cancel')),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.emerald),
+              onPressed: () async {
+                await s.updateProfile(
+                  name: nameCtrl.text,
+                  handle: handleCtrl.text,
+                  city: cityCtrl.text,
+                  bio: bioCtrl.text,
+                  localAvatarPath: pickedAvatar,
+                  ownerUnlocked: ownerUnlocked,
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(s.tr('सेव करें', 'Save')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.tr('रद्द करें', 'Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.emerald),
-            onPressed: () async {
-              await s.updateProfile(
-                name: nameCtrl.text,
-                handle: handleCtrl.text,
-                city: cityCtrl.text,
-                bio: bioCtrl.text,
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(s.tr('सेव करें', 'Save')),
-          ),
-        ],
       ),
     );
   }
 
-  void _showOwnerSupportQrEditor() {
+  Future<void> _openOwnerPanel() async {
     final s = widget.state;
-    final upiCtrl = TextEditingController(text: s.supportUpiId);
-    final nameCtrl = TextEditingController(text: s.supportPayeeName);
+    if (!s.isOwner) return;
 
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.tr(
-          'ऐप Support QR सेटिंग (Owner)',
-          'Edit App Support QR (Owner)',
-        )),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              s.tr(
-                'यहाँ अपनी असली UPI ID डालें — यह QR तुरंत हर चैट बॉक्स और Onboarding स्क्रीन पर अपडेट हो जाएगा!',
-                'Enter your real UPI ID — the Support QR updates instantly across Onboarding and every DM chat box!',
-              ),
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(
-                labelText: s.tr('प्राप्तकर्ता नाम', 'Payee Name'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: upiCtrl,
-              decoration: InputDecoration(
-                labelText: s.tr('आपकी UPI ID', 'Your UPI ID'),
-                hintText: 'yourname@ybl / yourname@paytm',
-              ),
-            ),
-          ],
+    final unlocked = await showOwnerUnlockFlow(
+      context,
+      s,
+      actionLabelHi: 'Owner सुरक्षा पैनल और Support QR खोलने के लिए सत्यापित करें',
+      actionLabelEn: 'Verify to open Owner Security Panel & Support QR',
+    );
+    if (!unlocked || !mounted) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OwnerPanelScreen(
+          state: s,
+          ownerUnlocked: unlocked,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.tr('रद्द करें', 'Cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.emerald),
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              await s.updateSupportQr(
-                upiId: upiCtrl.text,
-                payeeName: nameCtrl.text,
-              );
-              if (ctx.mounted) {
-                Navigator.pop(ctx);
-              }
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(s.tr(
-                    'App Support QR अपडेट हो गया!',
-                    'App Support QR updated everywhere!',
-                  )),
-                ),
-              );
-            },
-            child: Text(s.tr('अपडेट करें', 'Update QR')),
-          ),
-        ],
       ),
     );
   }
@@ -283,16 +275,25 @@ class _ProfileScreenState extends State<ProfileScreen>
                 },
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_2_rounded,
-                  color: AppTheme.emerald),
-              title: Text(s.tr(
-                  'Support QR बदलें (Owner UPI ID)', 'Edit App Support QR')),
-              onTap: () {
-                Navigator.pop(ctx);
-                _showOwnerSupportQrEditor();
-              },
-            ),
+            // HARD SECURITY RULE: Normal users must NEVER see Support QR edit or Owner settings.
+            if (s.isOwner)
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings_rounded,
+                    color: AppTheme.emerald),
+                title: Text(
+                  s.tr(
+                    'Owner सुरक्षा पैनल 🔒 (Support QR व राय)',
+                    'Owner Security Panel 🔒 (Support QR & Ray)',
+                  ),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                trailing: const Icon(Icons.fingerprint_rounded,
+                    color: AppTheme.saffron),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _openOwnerPanel();
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.policy_rounded),
               title: Text(
@@ -300,6 +301,15 @@ class _ProfileScreenState extends State<ProfileScreen>
               onTap: () {
                 Navigator.pop(ctx);
                 s.reopenOnboarding();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: Text(
+                  s.tr('लॉगआउट / अकाउंट बदलें', 'Log Out / Switch Account')),
+              onTap: () {
+                Navigator.pop(ctx);
+                s.logout();
               },
             ),
             if (s.aiStrikes > 0)
@@ -332,8 +342,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                   builder: (dCtx) => AlertDialog(
                     title: Text(s.tr('अकाउंट डिलीट करें?', 'Delete Account?')),
                     content: Text(s.tr(
-                      'आपका सारा लोकल डेटा, प्रोफ़ाइल और पोस्ट रीसेट हो जाएंगे।',
-                      'This clears all your local profile, posts, and preferences.',
+                      'आपका वर्तमान अकाउंट और लोकल डेटा हट जाएगा।',
+                      'This deletes your current account and local preferences.',
                     )),
                     actions: [
                       TextButton(
@@ -343,9 +353,21 @@ class _ProfileScreenState extends State<ProfileScreen>
                       FilledButton(
                         style: FilledButton.styleFrom(
                             backgroundColor: Colors.red),
-                        onPressed: () {
+                        onPressed: () async {
                           Navigator.pop(dCtx);
-                          s.deleteAccountAndReset();
+                          bool unlocked = false;
+                          if (s.isOwner) {
+                            unlocked = await showOwnerUnlockFlow(
+                              context,
+                              s,
+                              actionLabelHi: 'Owner अकाउंट डिलीट करने के लिए सत्यापित करें',
+                              actionLabelEn: 'Verify to delete Owner account',
+                            );
+                            if (!unlocked) return;
+                          }
+                          await s.deleteAccountAndReset(
+                            ownerUnlocked: unlocked,
+                          );
                         },
                         child: Text(s.tr('डिलीट करें', 'Delete')),
                       ),
@@ -382,9 +404,36 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             const SizedBox(width: 5),
             const VerifiedBadge(size: 16),
+            if (s.isOwner) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.saffron.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.saffron),
+                ),
+                child: const Text(
+                  'OWNER',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.emeraldDark,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         actions: [
+          if (s.isOwner)
+            IconButton(
+              tooltip: s.tr('Owner Panel', 'Owner Panel'),
+              onPressed: _openOwnerPanel,
+              icon: const Icon(Icons.admin_panel_settings_rounded,
+                  color: AppTheme.saffron),
+            ),
           IconButton(
             tooltip: s.tr('Support QR', 'Support QR'),
             onPressed: () => showSupportQrSheet(context, s),
@@ -409,6 +458,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     children: [
                       StoryRingAvatar(
                         assetPath: 'assets/images/shubh_logo.png',
+                        localPath: s.userAvatarPath,
                         size: 84,
                         showRing: true,
                       ),

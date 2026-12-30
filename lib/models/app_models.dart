@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 enum AppLang { hi, en }
 
+enum AccountRole { owner, user, helper }
+
 enum SevaCategory { tree, food, animal, clean, custom }
 
 enum ChatMsgType {
@@ -12,6 +14,160 @@ enum ChatMsgType {
   dealCard,
   liveProof,
   supportQr,
+}
+
+class UserAccount {
+  final String id;
+  final String name;
+  final String handle;
+  final String? phone;
+  final String? email;
+  final String city;
+  final String bio;
+  final String? localAvatarPath;
+  final AccountRole role;
+  final String createdAtIso;
+
+  const UserAccount({
+    required this.id,
+    required this.name,
+    required this.handle,
+    this.phone,
+    this.email,
+    required this.city,
+    required this.bio,
+    this.localAvatarPath,
+    required this.role,
+    required this.createdAtIso,
+  });
+
+  bool get isOwner => role == AccountRole.owner;
+
+  UserAccount copyWith({
+    String? name,
+    String? handle,
+    String? phone,
+    String? email,
+    String? city,
+    String? bio,
+    String? localAvatarPath,
+    AccountRole? role,
+  }) =>
+      UserAccount(
+        id: id,
+        name: name ?? this.name,
+        handle: handle ?? this.handle,
+        phone: phone ?? this.phone,
+        email: email ?? this.email,
+        city: city ?? this.city,
+        bio: bio ?? this.bio,
+        localAvatarPath: localAvatarPath ?? this.localAvatarPath,
+        role: role ?? this.role,
+        createdAtIso: createdAtIso,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'handle': handle,
+        'phone': phone,
+        'email': email,
+        'city': city,
+        'bio': bio,
+        'localAvatarPath': localAvatarPath,
+        'role': role.name,
+        'createdAtIso': createdAtIso,
+      };
+
+  factory UserAccount.fromJson(Map<String, dynamic> json) {
+    final roleName = json['role'] as String? ?? 'user';
+    final parsedRole = AccountRole.values.firstWhere(
+      (r) => r.name == roleName,
+      orElse: () => AccountRole.user,
+    );
+    return UserAccount(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? 'Shubh Member',
+      handle: json['handle'] as String? ?? '@shubh_member',
+      phone: json['phone'] as String?,
+      email: json['email'] as String?,
+      city: json['city'] as String? ?? 'Jaipur, Rajasthan',
+      bio: json['bio'] as String? ?? '',
+      localAvatarPath: json['localAvatarPath'] as String?,
+      role: parsedRole,
+      createdAtIso:
+          json['createdAtIso'] as String? ?? DateTime.now().toIso8601String(),
+    );
+  }
+}
+
+class SupportQrConfig {
+  final String upiId;
+  final String payeeName;
+  final String updatedAtIso;
+  final String updatedByUserId;
+
+  const SupportQrConfig({
+    required this.upiId,
+    required this.payeeName,
+    required this.updatedAtIso,
+    required this.updatedByUserId,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'upiId': upiId,
+        'payeeName': payeeName,
+        'updatedAtIso': updatedAtIso,
+        'updatedByUserId': updatedByUserId,
+      };
+
+  factory SupportQrConfig.fromJson(Map<String, dynamic> json) => SupportQrConfig(
+        upiId: json['upiId'] as String? ?? 'shubhkariy.support@upi',
+        payeeName: json['payeeName'] as String? ?? 'Shubh Kariy App Support',
+        updatedAtIso:
+            json['updatedAtIso'] as String? ?? DateTime.now().toIso8601String(),
+        updatedByUserId: json['updatedByUserId'] as String? ?? '',
+      );
+}
+
+class DonationFeedback {
+  static const int maxLength = 200;
+
+  final String id;
+  final String message;
+  final bool isAnonymous;
+  final String? senderName;
+  final String? senderHandle;
+  final String createdAtIso;
+
+  const DonationFeedback({
+    required this.id,
+    required this.message,
+    required this.isAnonymous,
+    this.senderName,
+    this.senderHandle,
+    required this.createdAtIso,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'message': message,
+        'isAnonymous': isAnonymous,
+        'senderName': senderName,
+        'senderHandle': senderHandle,
+        'createdAtIso': createdAtIso,
+      };
+
+  factory DonationFeedback.fromJson(Map<String, dynamic> json) =>
+      DonationFeedback(
+        id: json['id'] as String? ?? '',
+        message: json['message'] as String? ?? '',
+        isAnonymous: json['isAnonymous'] as bool? ?? true,
+        senderName: json['senderName'] as String?,
+        senderHandle: json['senderHandle'] as String?,
+        createdAtIso:
+            json['createdAtIso'] as String? ?? DateTime.now().toIso8601String(),
+      );
 }
 
 class OccasionItem {

@@ -147,6 +147,36 @@ class _SupportQrSheetContent extends StatefulWidget {
 class _SupportQrSheetContentState extends State<_SupportQrSheetContent> {
   int? _selectedAmount = 51;
   final List<int> _presets = [11, 21, 51, 101, 251];
+  final _feedbackCtrl = TextEditingController();
+  bool _isAnonymous = false;
+  bool _feedbackSent = false;
+
+  @override
+  void dispose() {
+    _feedbackCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendFeedback() async {
+    final s = widget.state;
+    final ok = await s.submitDonationFeedback(
+      message: _feedbackCtrl.text,
+      isAnonymous: _isAnonymous,
+    );
+    if (!mounted) return;
+    if (ok) {
+      _feedbackCtrl.clear();
+      setState(() => _feedbackSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.tr(
+            'आपकी राय सुरक्षित रूप से केवल Owner को भेज दी गई है!',
+            'Your suggestion was sent privately to the App Owner!',
+          )),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +227,8 @@ class _SupportQrSheetContentState extends State<_SupportQrSheetContent> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.35), width: 1.5),
+                border: Border.all(
+                    color: AppTheme.emerald.withValues(alpha: 0.35), width: 1.5),
                 boxShadow: [
                   BoxShadow(
                     color: AppTheme.emerald.withValues(alpha: 0.08),
@@ -309,6 +340,91 @@ class _SupportQrSheetContentState extends State<_SupportQrSheetContent> {
               ),
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               textAlign: TextAlign.center,
+            ),
+            const Divider(height: 24),
+            // Optional Private Donation Feedback ("Ray") — Owner only
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.emerald.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppTheme.emerald.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.rate_review_outlined,
+                          size: 18, color: AppTheme.emerald),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          s.tr(
+                            'अपनी राय / सुझाव भेजें (वैकल्पिक)',
+                            'Apni ray / suggestion bhejein (optional)',
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _feedbackCtrl,
+                    maxLength: DonationFeedback.maxLength,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      hintText: s.tr(
+                        'ऐप बेहतर बनाने के लिए अपनी राय लिखें (सिर्फ़ Owner देखेंगे)...',
+                        'Share feedback or suggestion (visible only to Owner)...',
+                      ),
+                      isDense: true,
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: _isAnonymous,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: AppTheme.emerald,
+                    onChanged: (v) =>
+                        setState(() => _isAnonymous = v ?? false),
+                    title: Text(
+                      s.tr('गुमनाम (Anonymous) के रूप में भेजें',
+                          'Send as Anonymous'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                  if (_feedbackSent)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        s.tr(
+                          '✓ आपकी राय सुरक्षित रूप से Owner को मिल गई है।',
+                          '✓ Feedback saved privately for Owner.',
+                        ),
+                        style: const TextStyle(
+                          color: AppTheme.emerald,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _sendFeedback,
+                    icon: const Icon(Icons.send_rounded, size: 16),
+                    label: Text(
+                      s.tr('राय भेजें (निजी)', 'Send Private Feedback'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

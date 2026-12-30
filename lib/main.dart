@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/auth_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/app_state.dart';
@@ -71,7 +72,9 @@ class _ShubhKariyAppState extends State<ShubhKariyApp> {
             )
           : !_state.onboardingDone
               ? OnboardingScreen(state: _state)
-              : MainShell(state: _state),
+              : !_state.isLoggedIn
+                  ? AuthScreen(state: _state)
+                  : MainShell(state: _state),
     );
   }
 }

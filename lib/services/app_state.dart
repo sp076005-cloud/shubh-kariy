@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_models.dart';
+import 'auth_service.dart';
+import 'owner_security_service.dart';
 import 'safety_filter.dart';
 
 class AppState extends ChangeNotifier {
@@ -16,7 +20,18 @@ class AppState extends ChangeNotifier {
   static const String _kUserBio = 'user_bio';
   static const String _kSupportUpi = 'support_upi_id';
   static const String _kSupportName = 'support_payee_name';
+  static const String _kSupportConfigJson = 'support_qr_config_v1';
+  static const String _kDonationFeedbacksJson = 'donation_feedbacks_v1';
   static const String _kStrikes = 'ai_strikes';
+
+  final AuthRepository authRepo;
+  final OwnerSecurityService securityService;
+
+  AppState({
+    AuthRepository? authRepo,
+    OwnerSecurityService? securityService,
+  })  : authRepo = authRepo ?? LocalAuthRepository(),
+        securityService = securityService ?? OwnerSecurityService();
 
   bool _loaded = false;
   bool onboardingDone = false;
@@ -24,14 +39,23 @@ class AppState extends ChangeNotifier {
   bool darkMode = false;
   bool isHelperMode = false;
 
+  UserAccount? currentUser;
+  List<UserAccount> registeredAccounts = [];
+  String? ownerAccountId;
+
   String userName = 'Shubh Member';
   String userHandle = '@shubh_member';
   String userCity = 'Jaipur, Rajasthan';
   String userBio = 'हर खुशी में नेक कार्य 🌿 | Spreading kindness via Shubh Kariy';
+  String? userAvatarPath;
 
-  // Owner-configurable Shubh Kariy Support QR (shown in onboarding & every chat box)
+  // Owner-only configurable Shubh Kariy Support QR (single global QR in app)
   String supportUpiId = 'shubhkariy.support@upi';
   String supportPayeeName = 'Shubh Kariy App Support';
+  String? supportQrUpdatedAt;
+
+  // Private donation feedback ("Ray") visible ONLY to unlocked Owner
+  List<DonationFeedback> _donationFeedbacks = [];
 
   int aiStrikes = 0;
 
@@ -55,6 +79,11 @@ class AppState extends ChangeNotifier {
   String? userLiveGpsLabel;
 
   bool get loaded => _loaded;
+  bool get isLoggedIn => currentUser != null;
+  bool get isOwner => currentUser?.isOwner ?? false;
+  bool get hasOwnerRegistered =>
+      ownerAccountId != null && ownerAccountId!.isNotEmpty;
+
   int get totalUnread => threads
       .where((t) => !blockedThreadIds.contains(t.id))
       .fold(0, (sum, t) => sum + t.unreadCount);
@@ -80,19 +109,69 @@ class AppState extends ChangeNotifier {
     lang = langStr == 'en' ? AppLang.en : AppLang.hi;
     darkMode = prefs.getBool(_kDark) ?? false;
     isHelperMode = prefs.getBool(_kHelperMode) ?? false;
-    userName = prefs.getString(_kUserName) ?? 'Shubh Member';
-    userHandle = prefs.getString(_kUserHandle) ?? '@shubh_member';
-    userCity = prefs.getString(_kUserCity) ?? 'Jaipur, Rajasthan';
-    userBio = prefs.getString(_kUserBio) ??
-        'हर खुशी में नेक कार्य 🌿 | Spreading kindness via Shubh Kariy';
-    supportUpiId = prefs.getString(_kSupportUpi) ?? 'shubhkariy.support@upi';
-    supportPayeeName =
-        prefs.getString(_kSupportName) ?? 'Shubh Kariy App Support';
+
+    // Load single Support QR config
+    final qrRaw = prefs.getString(_kSupportConfigJson);
+    if (qrRaw != null && qrRaw.isNotEmpty) {
+      try {
+        final cfg = SupportQrConfig.fromJson(
+          Map<String, dynamic>.from(jsonDecode(qrRaw) as Map),
+        );
+        supportUpiId = cfg.upiId;
+        supportPayeeName = cfg.payeeName;
+        supportQrUpdatedAt = cfg.updatedAtIso;
+      } catch (_) {}
+    } else {
+      supportUpiId = prefs.getString(_kSupportUpi) ?? 'shubhkariy.support@upi';
+      supportPayeeName =
+          prefs.getString(_kSupportName) ?? 'Shubh Kariy App Support';
+    }
+
+    // Load private donation feedbacks
+    final fbRaw = prefs.getString(_kDonationFeedbacksJson);
+    if (fbRaw != null && fbRaw.isNotEmpty) {
+      try {
+        final list = jsonDecode(fbRaw) as List<dynamic>;
+        _donationFeedbacks = list
+            .map((e) =>
+                DonationFeedback.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {
+        _donationFeedbacks = [];
+      }
+    }
+
+    // Load Auth accounts & active user
+    registeredAccounts = await authRepo.loadAccounts();
+    ownerAccountId = await authRepo.loadOwnerAccountId();
+    currentUser = await authRepo.loadCurrentAccount();
+    _syncActiveUserFields(prefs);
+
     aiStrikes = prefs.getInt(_kStrikes) ?? 0;
 
     _seedInitialData();
     _loaded = true;
     notifyListeners();
+  }
+
+  void _syncActiveUserFields(SharedPreferences prefs) {
+    if (currentUser != null) {
+      userName = currentUser!.name;
+      userHandle = currentUser!.handle;
+      userCity = currentUser!.city;
+      userBio = currentUser!.bio;
+      userAvatarPath = currentUser!.localAvatarPath;
+      if (currentUser!.role == AccountRole.helper) {
+        isHelperMode = true;
+      }
+    } else {
+      userName = prefs.getString(_kUserName) ?? 'Shubh Member';
+      userHandle = prefs.getString(_kUserHandle) ?? '@shubh_member';
+      userCity = prefs.getString(_kUserCity) ?? 'Jaipur, Rajasthan';
+      userBio = prefs.getString(_kUserBio) ??
+          'हर खुशी में नेक कार्य 🌿 | Spreading kindness via Shubh Kariy';
+      userAvatarPath = null;
+    }
   }
 
   void setUserLiveLocation(double lat, double lng, String label) {
@@ -599,36 +678,213 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateProfile({
+  Future<UserAccount> registerAndLogin({
+    required String name,
+    required String handle,
+    String? phone,
+    String? email,
+    required String city,
+    required String bio,
+    String? localAvatarPath,
+    bool wantsHelperAccount = false,
+    String? ownerPinIfFirstAccount,
+  }) async {
+    final willBeOwner = !hasOwnerRegistered && registeredAccounts.isEmpty;
+    if (willBeOwner) {
+      if (ownerPinIfFirstAccount == null ||
+          !securityService.isValidPinFormat(ownerPinIfFirstAccount)) {
+        throw ArgumentError('Owner PIN (4-8 digits) is required for Owner account.');
+      }
+      await securityService.setOwnerPin(ownerPinIfFirstAccount);
+    }
+
+    final created = await authRepo.registerAccount(
+      name: name,
+      handle: handle,
+      phone: phone,
+      email: email,
+      city: city,
+      bio: bio,
+      localAvatarPath: localAvatarPath,
+      wantsHelperAccount: wantsHelperAccount,
+    );
+
+    registeredAccounts = await authRepo.loadAccounts();
+    ownerAccountId = await authRepo.loadOwnerAccountId();
+    currentUser = created;
+
+    final prefs = await SharedPreferences.getInstance();
+    isHelperMode = created.role == AccountRole.helper;
+    await prefs.setBool(_kHelperMode, isHelperMode);
+    _syncActiveUserFields(prefs);
+    notifyListeners();
+    return created;
+  }
+
+  Future<UserAccount> loginExistingAccount(UserAccount account) async {
+    final loggedIn = await authRepo.loginAccount(account);
+    currentUser = loggedIn;
+    ownerAccountId = await authRepo.loadOwnerAccountId();
+    registeredAccounts = await authRepo.loadAccounts();
+
+    final prefs = await SharedPreferences.getInstance();
+    isHelperMode = loggedIn.role == AccountRole.helper;
+    await prefs.setBool(_kHelperMode, isHelperMode);
+    _syncActiveUserFields(prefs);
+    notifyListeners();
+    return loggedIn;
+  }
+
+  Future<void> logout() async {
+    await authRepo.logout();
+    currentUser = null;
+    isHelperMode = false;
+    final prefs = await SharedPreferences.getInstance();
+    _syncActiveUserFields(prefs);
+    notifyListeners();
+  }
+
+  Future<bool> updateProfile({
     required String name,
     required String handle,
     required String city,
     required String bio,
+    String? localAvatarPath,
+    bool ownerUnlocked = false,
   }) async {
-    userName = name.trim().isEmpty ? userName : name.trim();
-    userHandle = handle.trim().isEmpty
+    // HARD SECURITY RULE: Owner name / bio / photo changes require Owner unlock.
+    if (isOwner && !ownerUnlocked) {
+      return false;
+    }
+
+    final nextName = name.trim().isEmpty ? userName : name.trim();
+    final nextHandle = handle.trim().isEmpty
         ? userHandle
         : (handle.trim().startsWith('@') ? handle.trim() : '@${handle.trim()}');
-    userCity = city.trim().isEmpty ? userCity : city.trim();
-    userBio = bio.trim();
+    final nextCity = city.trim().isEmpty ? userCity : city.trim();
+    final nextBio = bio.trim();
+    final nextAvatar = localAvatarPath ?? userAvatarPath;
+
+    if (currentUser != null) {
+      final updated = currentUser!.copyWith(
+        name: nextName,
+        handle: nextHandle,
+        city: nextCity,
+        bio: nextBio,
+        localAvatarPath: nextAvatar,
+      );
+      currentUser = await authRepo.updateAccount(
+        updated,
+        callerIsOwner: isOwner && ownerUnlocked,
+      );
+      registeredAccounts = await authRepo.loadAccounts();
+    }
+
+    userName = nextName;
+    userHandle = nextHandle;
+    userCity = nextCity;
+    userBio = nextBio;
+    userAvatarPath = nextAvatar;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kUserName, userName);
     await prefs.setString(_kUserHandle, userHandle);
     await prefs.setString(_kUserCity, userCity);
     await prefs.setString(_kUserBio, userBio);
     notifyListeners();
+    return true;
   }
 
-  Future<void> updateSupportQr({
+  /// HARD SECURITY RULE: Only the single unlocked Owner can modify Support QR.
+  Future<bool> updateSupportQr({
     required String upiId,
     required String payeeName,
+    bool ownerUnlocked = false,
   }) async {
-    if (upiId.trim().isNotEmpty) supportUpiId = upiId.trim();
-    if (payeeName.trim().isNotEmpty) supportPayeeName = payeeName.trim();
+    if (!isOwner || !ownerUnlocked || currentUser == null) {
+      return false;
+    }
+    final cleanUpi = upiId.trim();
+    final cleanName = payeeName.trim();
+    if (cleanUpi.isEmpty || !cleanUpi.contains('@')) {
+      return false;
+    }
+
+    supportUpiId = cleanUpi;
+    if (cleanName.isNotEmpty) {
+      supportPayeeName = cleanName;
+    }
+    final nowIso = DateTime.now().toIso8601String();
+    supportQrUpdatedAt = nowIso;
+
+    final cfg = SupportQrConfig(
+      upiId: supportUpiId,
+      payeeName: supportPayeeName,
+      updatedAtIso: nowIso,
+      updatedByUserId: currentUser!.id,
+    );
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kSupportUpi, supportUpiId);
     await prefs.setString(_kSupportName, supportPayeeName);
+    await prefs.setString(_kSupportConfigJson, jsonEncode(cfg.toJson()));
     notifyListeners();
+    return true;
+  }
+
+  /// Saves optional Donation Feedback ("Ray"), max 200 chars, private to Owner only.
+  /// Never posted to public bio or public feed.
+  Future<bool> submitDonationFeedback({
+    required String message,
+    required bool isAnonymous,
+  }) async {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) return false;
+    final bounded = trimmed.length > DonationFeedback.maxLength
+        ? trimmed.substring(0, DonationFeedback.maxLength)
+        : trimmed;
+
+    final entry = DonationFeedback(
+      id: 'fb_${DateTime.now().millisecondsSinceEpoch}',
+      message: bounded,
+      isAnonymous: isAnonymous,
+      senderName: isAnonymous ? null : userName,
+      senderHandle: isAnonymous ? null : userHandle,
+      createdAtIso: DateTime.now().toIso8601String(),
+    );
+
+    _donationFeedbacks = [entry, ..._donationFeedbacks];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kDonationFeedbacksJson,
+      jsonEncode(_donationFeedbacks.map((e) => e.toJson()).toList()),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  /// Owner-only private feedback list. Returns empty if caller is not unlocked Owner.
+  List<DonationFeedback> getOwnerDonationFeedbacks({
+    required bool ownerUnlocked,
+  }) {
+    if (!isOwner || !ownerUnlocked) return const [];
+    return List<DonationFeedback>.unmodifiable(_donationFeedbacks);
+  }
+
+  Future<bool> deleteDonationFeedback(
+    String feedbackId, {
+    required bool ownerUnlocked,
+  }) async {
+    if (!isOwner || !ownerUnlocked) return false;
+    _donationFeedbacks =
+        _donationFeedbacks.where((f) => f.id != feedbackId).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kDonationFeedbacksJson,
+      jsonEncode(_donationFeedbacks.map((e) => e.toJson()).toList()),
+    );
+    notifyListeners();
+    return true;
   }
 
   void toggleLikePost(String id) {
@@ -861,15 +1117,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteAccountAndReset() async {
+  Future<bool> deleteAccountAndReset({bool ownerUnlocked = false}) async {
+    if (isOwner && !ownerUnlocked) {
+      return false;
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-    onboardingDone = false;
+    if (currentUser != null) {
+      final deletingOwner = currentUser!.isOwner;
+      await authRepo.deleteAccount(
+        currentUser!.id,
+        callerIsOwner: deletingOwner && ownerUnlocked,
+      );
+      if (deletingOwner) {
+        await securityService.clearOwnerPin();
+      }
+    } else {
+      await prefs.clear();
+    }
+
+    currentUser = null;
+    registeredAccounts = await authRepo.loadAccounts();
+    ownerAccountId = await authRepo.loadOwnerAccountId();
     isHelperMode = false;
-    userName = 'Shubh Member';
-    userHandle = '@shubh_member';
-    userCity = 'Jaipur, Rajasthan';
-    userBio = 'हर खुशी में नेक कार्य 🌿 | Spreading kindness via Shubh Kariy';
+    _syncActiveUserFields(prefs);
     aiStrikes = 0;
     likedPostIds.clear();
     savedPostIds.clear();
@@ -878,6 +1149,7 @@ class AppState extends ChangeNotifier {
     reportedIds.clear();
     _seedInitialData();
     notifyListeners();
+    return true;
   }
 
   void _appendMessage(String threadId, ChatMessage msg) {
